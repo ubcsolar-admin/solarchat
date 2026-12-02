@@ -39,13 +39,40 @@ function findTags(text) {
   return [...found];
 }
 
-app.message(async ({ message, say, context }) => {
-  // Ignore bot messages, edits/deletes, and our own messages.
-  if (message.subtype) return;
-  if (message.user === context.botUserId) return;
+app.event('message', async ({ event, say, context }) => {
+  const allowedSubtypes = [
+    'thread_broadcast',
+    'file_share',
+    'message_changed',
+  ];
+
+  // Ignore unsupported message subtypes.
+  if (event.subtype && !allowedSubtypes.includes(event.subtype)) return;
+
+  const isEdit = event.subtype === 'message_changed';
+
+  // Edited messages store their content in event.message.
+  const message = isEdit ? event.message : event;
+
+  // Ignore bot messages and our own messages.
+  if (!message || !message.user || message.bot_id ||
+      message.bot_profile || message.user === context.botUserId) return;
+
   if (typeof message.text !== 'string') return;
 
-  const tags = findTags(message.text);
+  let tags = findTags(message.text);
+
+  // For edited messages, only ping newly added subteam tags.
+  if (isEdit) {
+    if (typeof event.previous_message?.text !== 'string') return;
+
+    const previousTags = new Set(
+      findTags(event.previous_message.text)
+    );
+
+    tags = tags.filter(tag => !previousTags.has(tag));
+  }
+
   if (tags.length === 0) return;
 
   const ids = new Set();
